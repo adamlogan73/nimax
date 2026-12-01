@@ -6,7 +6,7 @@
 
 Record and replay [niquests](https://github.com/jawah/niquests) HTTP and WebSocket interactions in pytest.
 
-nimax is a VCR-style cassette library built natively for niquests — supporting lazy responses, multiplexed connections, `AsyncSession`, and WebSockets. It is to niquests what [betamax](https://github.com/betamax/betamax) is to requests.
+nimax is a VCR-style cassette library built natively for niquests — supporting lazy responses, multiplexed connections, `AsyncSession`, and WebSockets. It is to niquests what [betamax](https://github.com/betamaxpy/betamax) is to requests.
 
 ## Installation
 
