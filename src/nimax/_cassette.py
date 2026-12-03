@@ -319,6 +319,7 @@ class Cassette:
                 "url": url,
             },
             recorded_at=now,
+            used=True,
         )
         with self._lock:
             self._interactions.append(interaction)

@@ -133,6 +133,38 @@ class TestRecordModeNewEpisodes:
         assert "https://example.com/other" in uris
 
 
+# ── Repeated identical requests while recording ──────────────────────────────
+
+
+class TestRepeatedRequestsWhileRecording:
+    def test_repeated_requests_are_recorded_and_replayed(
+        self,
+        tmp_path: Path,
+        counting_http_server: str,
+    ) -> None:
+        path = tmp_path / "x.json"
+        url = f"{counting_http_server}/api"
+        with Cassette(path=path, record_mode=RecordMode.ALL):
+            session = niquests.Session()
+            recorded = [session.get(url).text for _ in range(2)]
+        with Cassette(path=path, record_mode=RecordMode.NONE):
+            session = niquests.Session()
+            replayed = [session.get(url).text for _ in range(2)]
+        assert recorded == replayed == ["hit 1", "hit 2"]
+
+    def test_new_episodes_records_after_loaded_interactions(
+        self,
+        cassette_dir: Path,
+    ) -> None:
+        path = cassette_dir / "x.json"
+        write_cassette(path, minimal_cassette())  # one GET /api entry
+        cassette = Cassette(path=path, record_mode=RecordMode.NEW_EPISODES)
+        live = FakeRequest(url="https://example.com/api")
+        assert cassette.find_match(live) is not None
+        cassette.save_interaction("GET", "https://example.com/api", fake_response(200, "b"))
+        assert cassette.find_match(live) is None
+
+
 # ── Persistence ───────────────────────────────────────────────────────────────
 
 
