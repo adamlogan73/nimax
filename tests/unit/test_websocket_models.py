@@ -6,6 +6,7 @@ import json
 
 import pytest
 
+from nimax import RecordMeta
 from nimax._websocket import Frame, WebSocketSession, dotted_json_id_extractor
 
 # ── Frame ─────────────────────────────────────────────────────────────────────
@@ -18,8 +19,21 @@ class TestFrame:
             "direction": "recv",
             "type": "text",
             "payload": "hello",
+        }
+
+    def test_to_dict_with_offsets(self) -> None:
+        f = Frame(direction="recv", type="text", payload="hello", offset_ms=100)
+        assert f.to_dict(meta=RecordMeta.OFFSETS) == {
+            "direction": "recv",
+            "type": "text",
+            "payload": "hello",
             "offset_ms": 100,
         }
+
+    @pytest.mark.parametrize("meta", [RecordMeta.TIMESTAMPS, RecordMeta.VERSION])
+    def test_to_dict_other_members_omit_offset(self, meta: RecordMeta) -> None:
+        f = Frame(direction="recv", type="text", payload="hello", offset_ms=100)
+        assert "offset_ms" not in f.to_dict(meta=meta)
 
     def test_to_dict_includes_close_fields_when_set(self) -> None:
         f = Frame(
@@ -57,7 +71,11 @@ class TestFrame:
 
     def test_round_trip(self) -> None:
         f = Frame(direction="send", type="binary", payload="abc", offset_ms=10)
-        assert Frame.from_dict(f.to_dict()) == f
+        assert Frame.from_dict(f.to_dict(meta=RecordMeta.ALL)) == f
+
+    def test_round_trip_without_offsets_defaults_zero(self) -> None:
+        f = Frame(direction="send", type="binary", payload="abc", offset_ms=10)
+        assert Frame.from_dict(f.to_dict()).offset_ms == 0
 
 
 # ── WebSocketSession ──────────────────────────────────────────────────────────
@@ -112,11 +130,31 @@ class TestWebSocketSession:
 
     def test_to_dict_round_trip(self) -> None:
         s = self._session()
-        s2 = WebSocketSession.from_dict(s.to_dict())
+        s2 = WebSocketSession.from_dict(s.to_dict(meta=RecordMeta.ALL))
         assert s2.uri == s.uri
         assert s2.handshake_recorded_at == s.handshake_recorded_at
         assert len(s2.frames) == len(s.frames)
         assert s2.frames[1].payload == "r1"
+
+    def test_to_dict_default_omits_metadata(self) -> None:
+        d = self._session().to_dict()
+        assert "handshake_recorded_at" not in d
+        assert all("offset_ms" not in f for f in d["frames"])
+
+    def test_to_dict_timestamps_only(self) -> None:
+        d = self._session().to_dict(meta=RecordMeta.TIMESTAMPS)
+        assert d["handshake_recorded_at"] == "2026-01-01T00:00:00Z"
+        assert all("offset_ms" not in f for f in d["frames"])
+
+    def test_to_dict_offsets_only(self) -> None:
+        d = self._session().to_dict(meta=RecordMeta.OFFSETS)
+        assert "handshake_recorded_at" not in d
+        assert all("offset_ms" in f for f in d["frames"])
+
+    def test_from_dict_without_metadata(self) -> None:
+        s = WebSocketSession.from_dict(self._session().to_dict())
+        assert s.handshake_recorded_at == ""
+        assert all(f.offset_ms == 0 for f in s.frames)
 
     def test_from_dict_legacy_url_key(self) -> None:
         d = {

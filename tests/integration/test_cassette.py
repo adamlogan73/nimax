@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 import niquests
 import pytest
 
-from nimax import Placeholder, RecordMode
+from nimax import Placeholder, RecordMeta, RecordMode
 from nimax._cassette import Cassette
 from tests._utils import FakeRequest, fake_response, minimal_cassette, write_cassette
 
@@ -218,9 +218,20 @@ class TestPersistence:
         cassette = Cassette(path=path, record_mode=RecordMode.NONE)
         assert len(cassette._interactions) == 1
 
-    def test_nimax_version_written_to_cassette(self, tmp_path: Path) -> None:
+    def test_nimax_version_omitted_by_default(self, tmp_path: Path) -> None:
         path = tmp_path / "cassettes" / "v.json"
         cassette = Cassette(path=path, record_mode=RecordMode.ALL)
+        cassette.save()
+        data = json.loads(path.read_text())
+        assert "nimax_version" not in data
+
+    def test_nimax_version_written_with_version_meta(self, tmp_path: Path) -> None:
+        path = tmp_path / "cassettes" / "v.json"
+        cassette = Cassette(
+            path=path,
+            record_mode=RecordMode.ALL,
+            record_metadata=RecordMeta.VERSION,
+        )
         cassette.save()
         data = json.loads(path.read_text())
         assert "nimax_version" in data
