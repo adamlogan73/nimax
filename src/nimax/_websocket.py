@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlparse
 
+from nimax._record_meta import RecordMeta
+
 IdExtractor = Callable[[str | bytes], Any]
 
 
@@ -49,13 +51,15 @@ class Frame:
     close_code: int | None = None
     close_reason: str | None = None
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self, *, meta: RecordMeta = RecordMeta.NONE) -> dict[str, Any]:
+        """Serialize the frame; ``offset_ms`` is written only with ``RecordMeta.OFFSETS``."""
         d: dict[str, Any] = {
             "direction": self.direction,
             "type": self.type,
             "payload": self.payload,
-            "offset_ms": self.offset_ms,
         }
+        if RecordMeta.OFFSETS in meta:
+            d["offset_ms"] = self.offset_ms
         if self.close_code is not None:
             d["close_code"] = self.close_code
         if self.close_reason is not None:
@@ -218,13 +222,15 @@ class WebSocketSession:
                     await self._async_cond.wait()
         return frame
 
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "uri": self.uri,
-            "handshake_recorded_at": self.handshake_recorded_at,
-            "protocol": self.protocol,
-            "frames": [f.to_dict() for f in self.frames],
-        }
+    def to_dict(self, *, meta: RecordMeta = RecordMeta.NONE) -> dict[str, Any]:
+        """Serialize the session; ``handshake_recorded_at`` is written only with
+        ``RecordMeta.TIMESTAMPS`` and frame ``offset_ms`` only with ``RecordMeta.OFFSETS``."""
+        d: dict[str, Any] = {"uri": self.uri}
+        if RecordMeta.TIMESTAMPS in meta and self.handshake_recorded_at:
+            d["handshake_recorded_at"] = self.handshake_recorded_at
+        d["protocol"] = self.protocol
+        d["frames"] = [f.to_dict(meta=meta) for f in self.frames]
+        return d
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> WebSocketSession:

@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 from nimax._adapter import NimaxRecorder
 from nimax._cassette import DEFAULT_MATCH_ON
 from nimax._matchers import BUILTIN_MATCHERS
+from nimax._record_meta import RecordMeta
 from nimax._record_mode import RecordMode
 from nimax._serializers import JSONSerializer
 
@@ -122,6 +123,7 @@ def _resolve_config(request: pytest.FixtureRequest) -> dict:
         "cassette_dir": request.config.rootpath / cassette_dir_str,
         "match_on": match_on,
         "ws_id_extractor": toml_cfg.get("ws_id_extractor"),
+        "record_metadata": RecordMeta.from_names(toml_cfg.get("record_metadata", [])),
     }
 
 
@@ -159,9 +161,27 @@ def nimax_ws_id_extractor(request: pytest.FixtureRequest) -> str | IdExtractor |
 
 
 @pytest.fixture
+def nimax_record_metadata(request: pytest.FixtureRequest) -> RecordMeta:
+    """Which informational metadata fields cassettes write on save.
+
+    Defaults to the ``record_metadata`` value under ``[tool.nimax]`` in
+    ``pyproject.toml`` — a list of :class:`~nimax.RecordMeta` member names
+    (case-insensitive, e.g. ``["timestamps", "offsets"]``) or ``"all"`` /
+    ``"none"`` — and to ``RecordMeta.NONE`` when unset. Override this fixture
+    in your own ``conftest.py`` to choose per-directory::
+
+        @pytest.fixture
+        def nimax_record_metadata():
+            return RecordMeta.TIMESTAMPS | RecordMeta.VERSION
+    """
+    return _resolve_config(request)["record_metadata"]
+
+
+@pytest.fixture
 def nimax_session(
     request: pytest.FixtureRequest,
     nimax_ws_id_extractor: str | IdExtractor | None,
+    nimax_record_metadata: RecordMeta,
 ) -> Generator[niquests.Session, None, None]:
     """Per-test fixture: a ``niquests.Session`` backed by its own cassette.
 
@@ -178,6 +198,7 @@ def nimax_session(
         match_on=cfg["match_on"],
         serializer=JSONSerializer(),
         ws_id_extractor=nimax_ws_id_extractor,
+        record_metadata=nimax_record_metadata,
     ):
         yield session
 
@@ -186,6 +207,7 @@ def nimax_session(
 async def nimax_async_session(
     request: pytest.FixtureRequest,
     nimax_ws_id_extractor: str | IdExtractor | None,
+    nimax_record_metadata: RecordMeta,
 ) -> AsyncGenerator[niquests.AsyncSession, None]:
     """Per-test fixture: a ``niquests.AsyncSession`` backed by its own cassette.
 
@@ -202,6 +224,7 @@ async def nimax_async_session(
         match_on=cfg["match_on"],
         serializer=JSONSerializer(),
         ws_id_extractor=nimax_ws_id_extractor,
+        record_metadata=nimax_record_metadata,
     ):
         yield session
 

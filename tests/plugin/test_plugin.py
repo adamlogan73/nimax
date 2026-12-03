@@ -304,3 +304,89 @@ def nimax_ws_id_extractor():
 """)
         pytester.makepyfile(test_ws_id_gating=_OUT_OF_ORDER_WS_TEST_BODY)
         pytester.runpytest().assert_outcomes(passed=1)
+
+
+# ── record_metadata ────────────────────────────────────────────────────────────
+
+_REPLAY_TEST_BODY = """
+def test_meta(nimax_session):
+    assert nimax_session.get("https://example.com/").status_code == 200
+"""
+
+
+class TestRecordMetadata:
+    """NEW_EPISODES replays the pre-written cassette and re-saves it, so the
+    rewritten file shows which metadata the fixture asked for — no network."""
+
+    def _cassette_path(self, pytester: pytest.Pytester) -> Path:
+        return pytester.path / "cassettes" / "test_meta" / "test_meta.json"
+
+    def _run(self, pytester: pytest.Pytester, toml_extra: str = "") -> dict:
+        path = self._cassette_path(pytester)
+        _write_cassette(path)
+        pytester.makepyprojecttoml(f"""
+[tool.nimax]
+record_mode = "new_episodes"
+{toml_extra}
+""")
+        pytester.makepyfile(test_meta=_REPLAY_TEST_BODY)
+        pytester.runpytest().assert_outcomes(passed=1)
+        return json.loads(path.read_text())
+
+    def test_default_drops_metadata_on_rewrite(self, pytester: pytest.Pytester) -> None:
+        data = self._run(pytester)
+        assert "nimax_version" not in data
+        assert "recorded_at" not in data["http_interactions"][0]
+
+    def test_toml_list(self, pytester: pytest.Pytester) -> None:
+        data = self._run(pytester, 'record_metadata = ["Version"]')
+        assert "nimax_version" in data
+        assert "recorded_at" not in data["http_interactions"][0]
+
+    def test_toml_all_string(self, pytester: pytest.Pytester) -> None:
+        data = self._run(pytester, 'record_metadata = "all"')
+        assert "nimax_version" in data
+        assert data["http_interactions"][0]["recorded_at"] == "2026-01-01T00:00:00Z"
+
+    def test_toml_unknown_name_errors(self, pytester: pytest.Pytester) -> None:
+        _write_cassette(self._cassette_path(pytester))
+        pytester.makepyprojecttoml("""
+[tool.nimax]
+record_metadata = ["timestamps", "bogus"]
+""")
+        pytester.makepyfile(test_meta=_REPLAY_TEST_BODY)
+        result = pytester.runpytest()
+        result.assert_outcomes(errors=1)
+        result.stdout.fnmatch_lines(["*Unknown record_metadata name 'bogus'*Valid names:*"])
+
+    def test_fixture_override(self, pytester: pytest.Pytester) -> None:
+        pytester.makeconftest("""
+import pytest
+from nimax import RecordMeta
+
+@pytest.fixture
+def nimax_record_metadata():
+    return RecordMeta.TIMESTAMPS
+""")
+        data = self._run(pytester)
+        assert "nimax_version" not in data
+        assert "recorded_at" in data["http_interactions"][0]
+
+    def test_async_fixture_wiring(self, pytester: pytest.Pytester) -> None:
+        path = pytester.path / "cassettes" / "test_meta_async" / "test_meta_async.json"
+        _write_cassette(path)
+        pytester.makeini("[pytest]\nasyncio_mode = auto\n")
+        pytester.makepyprojecttoml("""
+[tool.nimax]
+record_mode = "new_episodes"
+record_metadata = ["version"]
+""")
+        pytester.makepyfile(
+            test_meta_async="""
+async def test_meta_async(nimax_async_session):
+    resp = await nimax_async_session.get("https://example.com/")
+    assert resp.status_code == 200
+""",
+        )
+        pytester.runpytest().assert_outcomes(passed=1)
+        assert "nimax_version" in json.loads(path.read_text())

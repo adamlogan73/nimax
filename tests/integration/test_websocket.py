@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 import niquests
 import pytest
 
-from nimax import RecordMode
+from nimax import RecordMeta, RecordMode
 from nimax._cassette import Cassette
 from nimax._websocket import (
     AsyncFakeExtension,
@@ -255,13 +255,20 @@ class TestWebSocketRecording:
         assert send_frames[0]["payload"] == "hello"
         assert recv_frames[0]["payload"] == "hello"  # echo server mirrors
 
-    def test_sync_recording_includes_offset_ms(
+    @pytest.mark.parametrize(
+        ("meta", "expect_offsets"),
+        [(RecordMeta.NONE, False), (RecordMeta.OFFSETS, True)],
+    )
+    def test_sync_recording_offset_ms_opt_in(
         self,
         cassette_dir: Path,
         echo_ws_server: str,
+        meta: RecordMeta,
+        *,
+        expect_offsets: bool,
     ) -> None:
         path = cassette_dir / "ws_offset.json"
-        with Cassette(path=path, record_mode=RecordMode.ALL):
+        with Cassette(path=path, record_mode=RecordMode.ALL, record_metadata=meta):
             resp = niquests.Session().get(echo_ws_server)
             ext = resp.extension
             ext.send_payload("timing-test")
@@ -269,7 +276,8 @@ class TestWebSocketRecording:
             ext.close()
 
         frames = json.loads(path.read_text())["websocket_sessions"][0]["frames"]
-        assert all("offset_ms" in f for f in frames)
+        assert frames
+        assert all(("offset_ms" in f) is expect_offsets for f in frames)
 
     def test_sync_recording_followed_by_replay(
         self,

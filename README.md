@@ -113,6 +113,51 @@ def nimax_ws_id_extractor():
     return my_custom_extractor
 ```
 
+## Cassette metadata
+
+Cassettes can carry informational metadata that replay never reads. It is **off by default** so re-recording a cassette only produces diffs for actual traffic changes. Opt in per field with the `RecordMeta` flag:
+
+| Member | Fields written |
+|---|---|
+| `NONE` | nothing (default) |
+| `TIMESTAMPS` | `recorded_at` on each HTTP interaction, `handshake_recorded_at` on each WebSocket session |
+| `OFFSETS` | `offset_ms` on each WebSocket frame (milliseconds since the handshake) |
+| `VERSION` | top-level `nimax_version` |
+| `ALL` | `TIMESTAMPS \| OFFSETS \| VERSION` |
+
+Python:
+
+```python
+from nimax import NimaxRecorder, RecordMeta
+
+with NimaxRecorder(session).use_cassette(
+    "my_cassette",
+    record_metadata=RecordMeta.TIMESTAMPS | RecordMeta.OFFSETS,
+):
+    ...
+```
+
+`pyproject.toml` (used by the `nimax_session`/`nimax_async_session` fixtures) — a list of member names (case-insensitive) or the string `"all"` / `"none"`; an unknown name is an error:
+
+```toml
+[tool.nimax]
+record_metadata = ["timestamps", "offsets"]
+```
+
+To choose per directory, override the `nimax_record_metadata` fixture in a `conftest.py`:
+
+```python
+import pytest
+from nimax import RecordMeta
+
+
+@pytest.fixture
+def nimax_record_metadata():
+    return RecordMeta.ALL
+```
+
+> **Changed default:** earlier versions always wrote all of these fields. Existing cassettes that contain them still load unchanged; re-recording without opting in simply drops them.
+
 ## Placeholders
 
 Scrub sensitive values (tokens, API keys) from cassettes before they are written:

@@ -19,6 +19,7 @@ from niquests.structures import CaseInsensitiveDict
 
 from nimax._matchers import BUILTIN_MATCHERS, BaseMatcher
 from nimax._placeholders import Placeholder, apply_placeholders, restore_placeholders
+from nimax._record_meta import RecordMeta
 from nimax._record_mode import RecordMode
 from nimax._serializers import BUILTIN_SERIALIZERS, BaseSerializer, JSONSerializer
 from nimax._websocket import (
@@ -156,6 +157,11 @@ class Cassette:
                          recorded order. Frames whose id doesn't resolve fall back
                          to the position-based gate. Defaults to ``None`` (position
                          gating only).
+    :param record_metadata: :class:`RecordMeta` flags selecting which informational
+                         metadata fields (``recorded_at``, ``handshake_recorded_at``,
+                         ``offset_ms``, ``nimax_version``) are written on save.
+                         Replay never reads them. Defaults to ``RecordMeta.NONE``
+                         (keys omitted entirely).
     """
 
     def __init__(  # noqa: PLR0913
@@ -169,6 +175,7 @@ class Cassette:
         matcher_registry: dict[str, type[BaseMatcher]] | None = None,
         serializer_registry: dict[str, type[BaseSerializer]] | None = None,
         ws_id_extractor: str | IdExtractor | None = None,
+        record_metadata: RecordMeta = RecordMeta.NONE,
     ) -> None:
         _registry = matcher_registry if matcher_registry is not None else BUILTIN_MATCHERS
         _supported = frozenset(_registry.keys())
@@ -190,6 +197,8 @@ class Cassette:
             if isinstance(ws_id_extractor, str)
             else ws_id_extractor
         )
+
+        self._record_metadata = record_metadata
 
         self._interactions: list[Interaction] = []  # loaded from disk; replayable
         self._recorded: list[Interaction] = []  # recorded this run; never replayed
@@ -252,27 +261,29 @@ class Cassette:
             ws_session.id_extractor = self._ws_id_extractor
             self._ws_sessions.append(ws_session)
 
+    def _interaction_to_dict(self, interaction: Interaction) -> dict[str, Any]:
+        d: dict[str, Any] = {"request": interaction.request, "response": interaction.response}
+        # Legacy entries loaded without a timestamp have "" — omit rather than write blank.
+        if RecordMeta.TIMESTAMPS in self._record_metadata and interaction.recorded_at:
+            d["recorded_at"] = interaction.recorded_at
+        return d
+
     def save(self) -> None:
         if not self._recording_active:
             return
 
         with self._lock:
             http_interactions = [
-                {
-                    "request": i.request,
-                    "response": i.response,
-                    "recorded_at": i.recorded_at,
-                }
-                for i in [*self._interactions, *self._recorded]
+                self._interaction_to_dict(i) for i in [*self._interactions, *self._recorded]
             ]
-            ws_sessions = [ws.to_dict() for ws in self._ws_sessions]
+            ws_sessions = [ws.to_dict(meta=self._record_metadata) for ws in self._ws_sessions]
 
         # Serialization and placeholder substitution are pure CPU work — no lock needed.
-        data: dict[str, Any] = {
-            "nimax_version": NIMAX_VERSION,
-            "http_interactions": http_interactions,
-            "websocket_sessions": ws_sessions,
-        }
+        data: dict[str, Any] = {}
+        if RecordMeta.VERSION in self._record_metadata:
+            data["nimax_version"] = NIMAX_VERSION
+        data["http_interactions"] = http_interactions
+        data["websocket_sessions"] = ws_sessions
         serialized = self._serializer.serialize(data)
         if self._placeholders:
             serialized = apply_placeholders(serialized, self._placeholders)

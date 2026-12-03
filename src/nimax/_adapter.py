@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, ClassVar
 
 from nimax._cassette import DEFAULT_MATCH_ON, Cassette
 from nimax._matchers import BUILTIN_MATCHERS, BaseMatcher
+from nimax._record_meta import RecordMeta
 from nimax._record_mode import RecordMode
 from nimax._serializers import BUILTIN_SERIALIZERS, BaseSerializer, JSONSerializer
 
@@ -66,6 +67,7 @@ class NimaxRecorder:
         serializer: BaseSerializer | None = None,
         placeholders: list[Placeholder] | None = None,
         ws_id_extractor: str | IdExtractor | None = None,
+        record_metadata: RecordMeta = RecordMeta.NONE,
     ) -> Generator[Cassette, None, None]:
         """Context manager that activates a named cassette for the session.
 
@@ -79,6 +81,9 @@ class NimaxRecorder:
                              replay — a dotted JSON path (e.g. ``"id"``) or a
                              callable ``(payload: str | bytes) -> Any | None``.
                              See :class:`Cassette` for details.
+        :param record_metadata: :class:`RecordMeta` flags selecting which
+                             informational metadata fields are written.
+                             Defaults to ``RecordMeta.NONE``.
         """
         resolved_serializer = serializer or JSONSerializer()
         path = Path(cassette_dir) / f"{name}.{resolved_serializer.extension}"
@@ -91,6 +96,7 @@ class NimaxRecorder:
             matcher_registry=type(self)._matchers,  # noqa: SLF001
             serializer_registry=type(self)._serializers,  # noqa: SLF001
             ws_id_extractor=ws_id_extractor,
+            record_metadata=record_metadata,
         )
         with cassette:
             yield cassette
