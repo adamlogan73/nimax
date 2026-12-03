@@ -49,7 +49,16 @@ class RecordMeta(enum.Flag):
         :raises ValueError: If any name is not a member.
         :raises TypeError:  If *names* is not a string or iterable of strings.
         """
-        items: list[object] = [names] if isinstance(names, str) else list(names)
+        if isinstance(names, str):
+            items: list[object] = [names]
+        elif isinstance(names, (list, tuple, set, frozenset)):
+            items = list(names)
+        else:
+            msg = (
+                f"Invalid record_metadata value {names!r}: expected a name or list of names. "
+                f"Valid names: {', '.join(cls.valid_names())}"
+            )
+            raise TypeError(msg)
         result = cls.NONE
         for item in items:
             if not isinstance(item, str):

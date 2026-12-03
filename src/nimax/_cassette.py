@@ -263,7 +263,8 @@ class Cassette:
 
     def _interaction_to_dict(self, interaction: Interaction) -> dict[str, Any]:
         d: dict[str, Any] = {"request": interaction.request, "response": interaction.response}
-        if RecordMeta.TIMESTAMPS in self._record_metadata:
+        # Legacy entries loaded without a timestamp have "" — omit rather than write blank.
+        if RecordMeta.TIMESTAMPS in self._record_metadata and interaction.recorded_at:
             d["recorded_at"] = interaction.recorded_at
         return d
 

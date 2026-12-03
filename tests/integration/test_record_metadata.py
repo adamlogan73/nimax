@@ -130,6 +130,21 @@ class TestCassetteRecordMetadata:
         assert "nimax_version" not in data
         assert "recorded_at" not in data["http_interactions"][0]
 
+    def test_timestamps_skip_legacy_entries_without_one(self, cassette_dir: Path) -> None:
+        path = cassette_dir / "legacy.json"
+        data = minimal_cassette()
+        del data["http_interactions"][0]["recorded_at"]
+        data["websocket_sessions"] = [{"uri": "ws://example.com/chat", "frames": []}]
+        write_cassette(path, data)
+        Cassette(
+            path=path,
+            record_mode=RecordMode.NEW_EPISODES,
+            record_metadata=RecordMeta.TIMESTAMPS,
+        ).save()
+        saved = json.loads(path.read_text())
+        assert "recorded_at" not in saved["http_interactions"][0]
+        assert "handshake_recorded_at" not in saved["websocket_sessions"][0]
+
 
 class TestRecorderRecordMetadata:
     def test_threads_record_metadata_to_cassette(self, cassette_dir: Path) -> None:

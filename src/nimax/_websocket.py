@@ -226,7 +226,7 @@ class WebSocketSession:
         """Serialize the session; ``handshake_recorded_at`` is written only with
         ``RecordMeta.TIMESTAMPS`` and frame ``offset_ms`` only with ``RecordMeta.OFFSETS``."""
         d: dict[str, Any] = {"uri": self.uri}
-        if RecordMeta.TIMESTAMPS in meta:
+        if RecordMeta.TIMESTAMPS in meta and self.handshake_recorded_at:
             d["handshake_recorded_at"] = self.handshake_recorded_at
         d["protocol"] = self.protocol
         d["frames"] = [f.to_dict(meta=meta) for f in self.frames]

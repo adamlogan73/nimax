@@ -56,7 +56,7 @@ class TestFromNames:
         with pytest.raises(TypeError, match="expected a string"):
             RecordMeta.from_names(bad)
 
-    def test_non_iterable_raises_type_error(self) -> None:
-        bad: Any = 1
-        with pytest.raises(TypeError):
+    @pytest.mark.parametrize("bad", [1, True, {"timestamps": True}])
+    def test_non_list_value_raises_friendly_type_error(self, bad: Any) -> None:
+        with pytest.raises(TypeError, match=r"expected a name or list of names.*timestamps"):
             RecordMeta.from_names(bad)
