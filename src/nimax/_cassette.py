@@ -191,7 +191,8 @@ class Cassette:
             else ws_id_extractor
         )
 
-        self._interactions: list[Interaction] = []
+        self._interactions: list[Interaction] = []  # loaded from disk; replayable
+        self._recorded: list[Interaction] = []  # recorded this run; never replayed
         self._ws_sessions: list[WebSocketSession] = []
         self._lock = threading.Lock()
         self._patches: list[Any] = []
@@ -262,7 +263,7 @@ class Cassette:
                     "response": i.response,
                     "recorded_at": i.recorded_at,
                 }
-                for i in self._interactions
+                for i in [*self._interactions, *self._recorded]
             ]
             ws_sessions = [ws.to_dict() for ws in self._ws_sessions]
 
@@ -290,7 +291,11 @@ class Cassette:
     # region Matching & recording
 
     def find_match(self, live_request: Any) -> Interaction | None:
-        """Return the first unused stored interaction that satisfies all matchers."""
+        """Return the first unused loaded interaction that satisfies all matchers.
+
+        Interactions recorded during this run live in ``_recorded`` and are never
+        matched, so repeated identical requests while recording all reach the server.
+        """
         with self._lock:
             for interaction in self._interactions:
                 if interaction.used:
@@ -319,10 +324,9 @@ class Cassette:
                 "url": url,
             },
             recorded_at=now,
-            used=True,
         )
         with self._lock:
-            self._interactions.append(interaction)
+            self._recorded.append(interaction)
 
     def record_ws(self, url: str) -> tuple[WebSocketSession, float]:
         """Register a new WS session and return it with the monotonic start time."""
